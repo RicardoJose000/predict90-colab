@@ -29,6 +29,19 @@ MIN_GAMES = 8           # a hot fact needs 8+ games with that stat
 MIN_H2H = 5             # and 5+ meetings for head to head
 BAND, WIDE = 0.05, 0.08  # "same odds" = implied chance within 5 (then 8) points
 MIN_ODDS_GAMES = 5
+# quick lists: the matches where the real numbers say 70%+ (the client's line)
+MIN_RATE = 0.70
+MIN_PICK_GAMES = 10     # 1X2 list: the team's own games at about this price, at least 10
+PICK_TABS = ("1X2 70%+", "Over 2.5 70%+", "BTTS 70%+", "Over 1.5 85%+", "Corners 70%+", "Cards 70%+")
+# over 1.5 happens in most games: at 70% nearly every match is in (113 of 122 on a test Saturday), so 85%
+MIN_BY_TAB = {"Over 1.5 85%+": 0.85}
+# tab, stat, pick name, model column, odds column. Goals, corners, cards: both teams' last 10 together, 70%+,
+# each team 8+ games with that stat. Corners over 8.5, cards over 3.5 (yellow + red), the bookmakers' usual lines.
+MARKETS = [("Over 2.5 70%+", "o25", "Over 2.5 goals", "p_over", "o_over"),
+           ("BTTS 70%+", "btts", "BTTS yes", "p_btts", "b_btts_yes"),
+           ("Over 1.5 85%+", "o15", "Over 1.5 goals", None, None),
+           ("Corners 70%+", "c85", "Over 8.5 corners", None, None),
+           ("Cards 70%+", "k35", "Over 3.5 cards", None, None)]
 SECTIONS = ("Hot facts", "Odds check", "Last 10 matches", "Goals by half", "Head to head", "Injuries")
 
 # key, row label, hot label when it happened 8/10+, hot label when it did not happen 8/10+
@@ -113,9 +126,10 @@ def _fmt(h: int, n: int) -> str:
     return f"{h}/{n}" if n else "-"
 
 
-def _odds_lines(teams: _Teams, g: pd.DataFrame, name: str, odds: float, day) -> list[tuple[str, str]]:
+def _odds_lines(teams: _Teams, g: pd.DataFrame, name: str, odds: float, day) -> tuple[list[tuple[str, str]], dict | None]:
+    """The odds check lines, and the team's own numbers (None when it is all teams of the league or too few games)."""
     if not (odds and odds > 1):
-        return [("Odds now", "no odds yet")]
+        return [("Odds now", "no odds yet")], None
     p = 1 / odds
     five = g[(g["date"] >= day - pd.DateOffset(years=5)) & g["odds"].notna()]
     year = five[five["date"] >= day - pd.DateOffset(years=1)]
@@ -143,7 +157,7 @@ def _odds_lines(teams: _Teams, g: pd.DataFrame, name: str, odds: float, day) -> 
     out = [("Odds now", f"{odds:.2f} = {p:.0%} implied")]
     if len(same) < MIN_ODDS_GAMES:
         out.append(("Summary", f"At {odds:.2f} the implied chance is {p:.0%}: not enough old games at this price"))
-        return out
+        return out, None
     real = same["win"].mean()
     out.append(("Summary", f"When the odds are {odds:.2f} the implied chance is {p:.0%}, but "
                            f"{'teams like ' + name if who else name} actually won {real:.0%} at these odds "
@@ -154,7 +168,9 @@ def _odds_lines(teams: _Teams, g: pd.DataFrame, name: str, odds: float, day) -> 
     low, high = five[five["odds"] <= odds + 1e-9], five[five["odds"] >= odds - 1e-9]
     out.append((f"Odds {odds:.2f} or lower", pct(low) if len(low) else "no games"))
     out.append((f"Odds {odds:.2f} or higher", pct(high) if len(high) else "no games"))
-    return out
+    info = None if who else {"real": real, "n": len(same), "range": rng(w), "implied": p,
+                             "year": y["win"].mean() if len(y) else np.nan, "year_n": len(y)}
+    return out, info
 
 
 def _hot(stats: dict, min_n: int) -> list[tuple[str, int, int, float]]:
@@ -176,10 +192,16 @@ def _hot(stats: dict, min_n: int) -> list[tuple[str, int, int, float]]:
 
 
 def table(pred: pd.DataFrame, results: pd.DataFrame, league_label, league_type) -> pd.DataFrame:
+    return build(pred, results, league_label, league_type)[TAB]
+
+
+def build(pred: pd.DataFrame, results: pd.DataFrame, league_label, league_type) -> dict[str, pd.DataFrame]:
+    """{Insights: the cards (one row per fact), and one quick list per market: the matches at 70%+}."""
     cols = ["Date", "Time", "League", "League type", "Home", "Away", "Home logo", "Away logo",
             "Section", "Team", "Stat", "Value", "Hot"]
     if pred is None or pred.empty or results is None or results.empty:
-        return pd.DataFrame(columns=cols)
+        return {TAB: pd.DataFrame(columns=cols), **{k: pd.DataFrame() for k in PICK_TABS}}
+    picks = {k: [] for k in PICK_TABS}
     teams = _Teams(results)
     keys = [k for k, *_ in STATS]
     rows = []
@@ -216,10 +238,37 @@ def table(pred: pd.DataFrame, results: pd.DataFrame, league_label, league_type) 
         for t, lab, h, n, r in sorted(hot, key=lambda x: (-x[4], -x[3])):
             add("Hot facts", t, lab, f"{h}/{n}", "HOT")
 
-        for t, g in ((H, gh), (A, ga)):
-            odds = m.get("odds_h") if t == H else m.get("odds_a")
-            for stat, val in _odds_lines(teams, g, t, float(odds) if pd.notna(odds) else 0.0, day):
+        base = {k: meta[k] for k in ("Date", "Time", "League", "League type", "Home", "Away")}
+        for t, g, side in ((H, gh, "h"), (A, ga, "a")):
+            odds = m.get(f"odds_{side}")
+            odds = float(odds) if pd.notna(odds) else 0.0
+            lines, info = _odds_lines(teams, g, t, odds, day)
+            for stat, val in lines:
                 add("Odds check", t, stat, val)
+            if info and info["n"] >= MIN_PICK_GAMES and info["real"] >= MIN_RATE:
+                picks[PICK_TABS[0]].append({**base, "Pick": f"{t} to win", "Real %": info["real"], "Games": info["n"],
+                                            "At odds": info["range"], "Odds": odds, "Implied %": info["implied"],
+                                            "Last 12 months %": info["year"], "Games 12 months": info["year_n"],
+                                            "Our model %": m.get(f"p_{side}")})
+        for tab, key, line, model, odds_col in MARKETS:
+            (hh, hn), (ah, an) = st[H][key], st[A][key]
+            if hn < MIN_GAMES or an < MIN_GAMES:
+                continue
+            rate = (hh + ah) / (hn + an)
+            if rate < MIN_BY_TAB.get(tab, MIN_RATE):
+                continue
+            hk, hnn = sh[key]
+            row = {**base, "Pick": line, "Real %": rate, "Home last 10": f"{hh}/{hn}",
+                   "Away last 10": f"{ah}/{an}", "H2H": f"{hk}/{hnn}" if hnn else "-",
+                   "H2H %": hk / hnn if hnn else np.nan}
+            if key == "k35":                        # the next line up, for a bigger price
+                (h5, n5), (a5, m5) = st[H]["k45"], st[A]["k45"]
+                row["Over 4.5 %"] = (h5 + a5) / (n5 + m5) if n5 + m5 else np.nan
+            if model:
+                row["Our model %"] = m.get(model)
+            if odds_col:
+                row["Odds"] = m.get(odds_col)
+            picks[tab].append(row)
 
         for key, label, *_ in STATS:
             if not (st[H][key][1] or st[A][key][1]):      # no data for either team (corners, cards, half time)
@@ -261,4 +310,8 @@ def table(pred: pd.DataFrame, results: pd.DataFrame, league_label, league_type) 
             if d and d != "nan":
                 add("Injuries", t, "Doubtful", d)
         rows += out
-    return pd.DataFrame(rows, columns=cols)
+    out = {TAB: pd.DataFrame(rows, columns=cols)}
+    for tab, rows_ in picks.items():
+        df = pd.DataFrame(rows_)
+        out[tab] = df.sort_values("Real %", ascending=False, kind="stable").reset_index(drop=True) if len(df) else df
+    return out

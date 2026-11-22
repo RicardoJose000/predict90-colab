@@ -60,6 +60,20 @@ INTRO = {"My picks": [
     "Odds check: the price now and its implied chance (1 / odds), and how often this team really won at about the same price. Always with the number of games: 45 games is a strong sign, 6 games a weak one.",
     "Hot facts: what happened, or did not happen, in 8+ of the last 10 (5+ meetings for head to head), strongest first. Press Hot facts only to see just those, the matches with the most first.",
     "League games only. Corners, cards and goals by half only for the 22 main leagues, the others show -. No national teams.",
+    "The 70%+ tabs next to this one: quick lists for making selections, the matches where the real numbers say 70% or more, highest first.",
+], "1X2 70%+": [
+    "Teams that really won 70%+ of their games at about today's price (last 5 seasons, at least 10 games). Real % = how often they won, Implied % = what the odds say. Real % above Implied % = the price may be good.",
+    "Our model % is the model's own chance for the same team: best when both agree.",
+], "Over 2.5 70%+": [
+    "Matches where both teams' last 10 together had over 2.5 goals 70%+ of the time (each team 8+ games). H2H = the last 10 meetings. Our model % = the model's own chance.",
+], "BTTS 70%+": [
+    "Matches where both teams' last 10 together had both teams scoring 70%+ of the time (each team 8+ games). H2H = the last 10 meetings.",
+], "Over 1.5 85%+": [
+    "Matches where both teams' last 10 together had over 1.5 goals 85%+ of the time (at 70% nearly every match is in). The odds are short: best as an acca leg.",
+], "Corners 70%+": [
+    "Over 8.5 corners: both teams' last 10 together 70%+. Main leagues only (the free data has corners for 22 leagues).",
+], "Cards 70%+": [
+    "Over 3.5 cards (yellow + red): both teams' last 10 together 70%+. Over 4.5 % shows the next line up for a bigger price. Main leagues only. Bookmakers count cards in different ways, check the rules.",
 ], "All predictions": [
     "Every match of today and tomorrow: leagues, cups and national teams. Nothing is lost: what is not in a list or an acca is still here. Use the filter box to find a team or a league.",
 ], "Cups": [
@@ -72,7 +86,7 @@ INTRO = {"My picks": [
 GROUPS = [
     ("My picks", ["My picks"]),
     ("Bangers", ["1X2", "Over 2.5 goals", "*corners", "*cards", "Underdog handicap", "Banger accas"]),     # *: Over 8.5 corners / Over 3.5 cards (bangers_lines)
-    ("Insights", ["Insights"]),
+    ("Insights", ["Insights", "1X2 70%+", "Over 2.5 70%+", "BTTS 70%+", "Over 1.5 85%+", "Corners 70%+", "Cards 70%+"]),
     ("Mixed acca", ["Mixed acca"]),
     ("All predictions", ["All predictions"]),
     ("Predictions", ["Bangers", "Strong", "Weak", "Cups", "Internationals", "Value bets"]),
