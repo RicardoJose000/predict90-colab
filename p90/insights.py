@@ -20,6 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from . import props
 from .config import INTL_LEAGUES, LEAGUES
 
 TAB = "Insights"
@@ -35,13 +36,30 @@ MIN_PICK_GAMES = 10     # 1X2 list: the team's own games at about this price, at
 PICK_TABS = ("1X2 70%+", "Over 2.5 70%+", "BTTS 70%+", "Over 1.5 85%+", "Corners 70%+", "Cards 70%+")
 # over 1.5 happens in most games: at 70% nearly every match is in (113 of 122 on a test Saturday), so 85%
 MIN_BY_TAB = {"Over 1.5 85%+": 0.85}
-# tab, stat, pick name, model column, odds column. Goals, corners, cards: both teams' last 10 together, 70%+,
-# each team 8+ games with that stat. Corners over 8.5, cards over 3.5 (yellow + red), the bookmakers' usual lines.
-MARKETS = [("Over 2.5 70%+", "o25", "Over 2.5 goals", "p_over", "o_over"),
-           ("BTTS 70%+", "btts", "BTTS yes", "p_btts", "b_btts_yes"),
-           ("Over 1.5 85%+", "o15", "Over 1.5 goals", None, None),
-           ("Corners 70%+", "c85", "Over 8.5 corners", None, None),
-           ("Cards 70%+", "k35", "Over 3.5 cards", None, None)]
+# tab, stat, pick name, model chance, odds column, model minimum, tested %. Goals, corners, cards: both teams'
+# last 10 together 70%+, each team 8+ games with that stat, AND our model agrees. Streaks alone look safer than they
+# are: tested on 2023/24-2026/27 (41,199 matches), a 70%+ streak list won only 60% (over 2.5), 59% (BTTS),
+# 67% (corners), 70% (cards), 80% (over 1.5 at 85%+). With the model filter: 74%, 65%, 72%, 77%, 82% (= Tested %).
+# BTTS never reaches 70% (the model is never that sure about BTTS), so it is marked careful.
+# Corners over 8.5, cards over 3.5 (yellow + red), the bookmakers' usual lines.
+MARKETS = [("Over 2.5 70%+", "o25", "Over 2.5 goals", "p_over", "o_over", 0.70, 0.74),
+           ("BTTS 70%+", "btts", "BTTS yes", "p_btts", "b_btts_yes", 0.60, 0.65),
+           ("Over 1.5 85%+", "o15", "Over 1.5 goals", "p_over15", None, 0.75, 0.82),
+           ("Corners 70%+", "c85", "Over 8.5 corners", ("corners", 8.5), None, 0.70, 0.72),
+           ("Cards 70%+", "k35", "Over 3.5 cards", ("cards", 3.5), None, 0.70, 0.77)]
+CAREFUL = {"BTTS 70%+": "careful: tested 65%, BTTS never gets to 70%"}
+
+
+def _model(m: pd.Series, model) -> float:
+    """Our model's chance for this match: a column, or a count line from the corners/cards model."""
+    if isinstance(model, tuple):
+        st, line = model
+        mu, a = m.get(f"mu_{st}_total"), m.get(f"alpha_{st}_total")
+        if mu is None or a is None or pd.isna(mu) or pd.isna(a):
+            return np.nan
+        return float(props.p_over(float(mu), float(a), line))
+    v = m.get(model)
+    return float(v) if v is not None and pd.notna(v) else np.nan
 SECTIONS = ("Hot facts", "Odds check", "Last 10 matches", "Goals by half", "Head to head", "Injuries")
 
 # key, row label, hot label when it happened 8/10+, hot label when it did not happen 8/10+
@@ -250,24 +268,27 @@ def build(pred: pd.DataFrame, results: pd.DataFrame, league_label, league_type) 
                                             "At odds": info["range"], "Odds": odds, "Implied %": info["implied"],
                                             "Last 12 months %": info["year"], "Games 12 months": info["year_n"],
                                             "Our model %": m.get(f"p_{side}")})
-        for tab, key, line, model, odds_col in MARKETS:
+        for tab, key, line, model, odds_col, model_min, tested in MARKETS:
             (hh, hn), (ah, an) = st[H][key], st[A][key]
             if hn < MIN_GAMES or an < MIN_GAMES:
                 continue
             rate = (hh + ah) / (hn + an)
             if rate < MIN_BY_TAB.get(tab, MIN_RATE):
                 continue
+            mp = _model(m, model)
+            if not mp >= model_min:                 # the model does not agree (or has no number): out
+                continue
             hk, hnn = sh[key]
-            row = {**base, "Pick": line, "Real %": rate, "Home last 10": f"{hh}/{hn}",
-                   "Away last 10": f"{ah}/{an}", "H2H": f"{hk}/{hnn}" if hnn else "-",
-                   "H2H %": hk / hnn if hnn else np.nan}
+            row = {**base, "Pick": line, "Real %": rate, "Our model %": mp, "Tested %": tested,
+                   "Home last 10": f"{hh}/{hn}", "Away last 10": f"{ah}/{an}",
+                   "H2H": f"{hk}/{hnn}" if hnn else "-", "H2H %": hk / hnn if hnn else np.nan}
             if key == "k35":                        # the next line up, for a bigger price
                 (h5, n5), (a5, m5) = st[H]["k45"], st[A]["k45"]
                 row["Over 4.5 %"] = (h5 + a5) / (n5 + m5) if n5 + m5 else np.nan
-            if model:
-                row["Our model %"] = m.get(model)
             if odds_col:
                 row["Odds"] = m.get(odds_col)
+            if tab in CAREFUL:
+                row["Note"] = CAREFUL[tab]
             picks[tab].append(row)
 
         for key, label, *_ in STATS:
@@ -313,5 +334,7 @@ def build(pred: pd.DataFrame, results: pd.DataFrame, league_label, league_type) 
     out = {TAB: pd.DataFrame(rows, columns=cols)}
     for tab, rows_ in picks.items():
         df = pd.DataFrame(rows_)
-        out[tab] = df.sort_values("Real %", ascending=False, kind="stable").reset_index(drop=True) if len(df) else df
+        # the model's chance first: in the test it ranked the matches better than the streak alone
+        key = "Our model %" if tab != PICK_TABS[0] else "Real %"
+        out[tab] = df.sort_values([key, "Real %"], ascending=False, kind="stable").reset_index(drop=True) if len(df) else df
     return out
