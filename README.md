@@ -44,7 +44,7 @@ The first run in Colab takes longer (about 15-25 min, the free machine is slower
    Or in Notepad: write `API_FOOTBALL_KEY=your_key`, and save it in this folder as `.env` with "Save as type: All files".
 
 Without a key everything still works, but only with the matches published by football-data.co.uk (mostly on Fridays and Tuesdays), and without injuries.
-A daily run uses about 10-40 of the 100 free requests. The free plan only gives today and tomorrow, and 10 requests a minute, so the first run of the day takes a few minutes longer.
+A daily run uses about 40-60 of the 100 free requests. The free plan only gives today and tomorrow, and 10 requests a minute, so the first run of the day takes a few minutes longer. Quota guard: answers younger than 12 hours are used again (`api_reuse_hours`), so running again the same day costs almost nothing, and all runs of one day stop at the plan limit minus 10 (`api_daily_budget`, 0 = automatic, works for paid plans too). Going over the limit again and again can get a free account suspended.
 
 ---
 

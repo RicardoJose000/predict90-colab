@@ -2,7 +2,10 @@
 
 Free plan = 100 requests a day, and only yesterday / today / tomorrow.
 Every answer is saved in data/api/ so running twice costs nothing extra.
-A normal daily run uses about 6-40 requests.
+A normal daily run uses about 40-60 requests.
+Quota guard: answers younger than api_reuse_hours (12) are used again, so a 2nd or 3rd run the same day
+asks the API almost nothing, and the runs of one day never go over the plan limit minus 10 (api_daily_budget).
+The API day starts at 00:00 UTC. Over the limit = saved answers (up to 36 hours old) instead.
 """
 from __future__ import annotations
 
@@ -18,7 +21,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-from .config import API_CACHE, API_TO_CODE, LEAGUES, ROOT, api_key
+from .config import API_CACHE, API_TO_CODE, LEAGUES, ROOT, api_key, load_settings
 
 API = "https://v3.football.api-sports.io/"
 ALIAS_FILE = ROOT / "team_aliases.csv"
@@ -34,6 +37,38 @@ class ApiFootball:
         self._last = 0.0
         self.limit_reached = False
         self.stale_used = 0
+        s = load_settings()
+        self.reuse_hours = float(s.get("api_reuse_hours", 12) or 0)
+        self.budget_setting = int(s.get("api_daily_budget", 0) or 0)
+
+    # ---- quota guard: one small file counts today's requests over all runs and all ApiFootball objects
+    USAGE = API_CACHE / "_usage_today.json"
+
+    @classmethod
+    def _usage(cls) -> dict:
+        today = datetime.utcnow().date().isoformat()          # the API day starts at 00:00 UTC
+        try:
+            d = json.loads(cls.USAGE.read_text(encoding="utf-8"))
+        except Exception:
+            d = {}
+        if d.get("date") != today:
+            d = {"date": today, "used": 0, "limit": d.get("limit")}
+        return d
+
+    @classmethod
+    def _save_usage(cls, d: dict):
+        try:
+            cls.USAGE.parent.mkdir(parents=True, exist_ok=True)
+            cls.USAGE.write_text(json.dumps(d), encoding="utf-8")
+        except Exception:
+            pass
+
+    def budget(self) -> int:
+        """Most requests all runs of one day may use: the setting, or the plan limit minus 10."""
+        if self.budget_setting > 0:
+            return self.budget_setting
+        lim = self._usage().get("limit")
+        return (int(lim) if lim else 100) - 10
 
     @property
     def ok(self) -> bool:
@@ -45,7 +80,10 @@ class ApiFootball:
         name = endpoint.replace("/", "_") + "_" + "_".join(f"{k}-{v}" for k, v in sorted(params.items()))
         path = API_CACHE / f"{re.sub(r'[^A-Za-z0-9_.-]', '', name)}.json"
         age = (time.time() - path.stat().st_mtime) / 3600 if path.exists() else None
-        if age is not None and age < max_age_hours:
+        fresh = max_age_hours
+        if endpoint not in ("status", "fixtures/lineups") and max_age_hours < 24:
+            fresh = max(max_age_hours, self.reuse_hours)     # same day again: reuse, do not spend the quota
+        if age is not None and age < fresh:
             return json.loads(path.read_text(encoding="utf-8"))
 
         def stale():
@@ -56,6 +94,12 @@ class ApiFootball:
 
         if not self.ok or self.limit_reached:
             return stale()
+        if endpoint != "status" and self._usage()["used"] >= self.budget():
+            self.limit_reached = True
+            if self.verbose:
+                print(f"  ! API-Football: {self.budget()} requests already used today (plan limit minus 10), "
+                      "using saved answers so the account never goes over the limit")
+            return stale()
         for attempt in range(2):
             wait = self._last + 6.5 - time.time()          # free plan: max 10 requests a minute
             if wait > 0:
@@ -65,6 +109,15 @@ class ApiFootball:
                 self._last = time.time()
                 self.used += 1
                 self.remaining = r.headers.get("x-ratelimit-requests-remaining", self.remaining)
+                u = self._usage()
+                u["used"] += 1
+                try:                                            # the API's own count wins (key used elsewhere too)
+                    lim = int(r.headers.get("x-ratelimit-requests-limit"))
+                    u["limit"] = lim
+                    u["used"] = max(u["used"], lim - int(self.remaining))
+                except (TypeError, ValueError):
+                    pass
+                self._save_usage(u)
                 data = r.json()
             except Exception as e:
                 if self.verbose:
