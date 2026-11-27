@@ -70,7 +70,8 @@ def upcoming_matches(results: pd.DataFrame, s: dict, verbose=True) -> tuple[pd.D
             # because football-data has no double chance or BTTS odds for the slips
             order = fx.assign(_no=~need, _other=~fx["league"].isin(MAIN_LEAGUES),
                               _d=pd.to_datetime(fx["date_local"])).sort_values(["_no", "_other", "_d"])
-            order = order[~order["_no"] | ~order["_other"]]
+            if not api.paid:                    # paid plan: every match (real corners / cards prices too)
+                order = order[~order["_no"] | ~order["_other"]]
             ids = list(dict.fromkeys(order["fixture_id"].dropna().astype(int)))
             odds = live.api_odds(api, days, ids, per_match_budget=int(s.get("api_odds_budget", 30)))
             for col in ("b_h", "b_d", "b_a", "b_over", "b_under", "b_btts_yes", "b_btts_no", "b_1x", "b_x2"):

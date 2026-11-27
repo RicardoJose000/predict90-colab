@@ -3,7 +3,7 @@
 Free plan = 100 requests a day, and only yesterday / today / tomorrow.
 Every answer is saved in data/api/ so running twice costs nothing extra.
 A normal daily run uses about 40-60 requests.
-Quota guard: answers younger than api_reuse_hours (12) are used again, so a 2nd or 3rd run the same day
+Quota guard: answers younger than api_reuse_hours (auto: 12 free plan, 1 paid plan) are used again, so a 2nd or 3rd run the same day
 asks the API almost nothing, and the runs of one day never go over the plan limit minus 10 (api_daily_budget).
 The API day starts at 00:00 UTC. Over the limit = saved answers (up to 36 hours old) instead.
 """
@@ -38,8 +38,17 @@ class ApiFootball:
         self.limit_reached = False
         self.stale_used = 0
         s = load_settings()
-        self.reuse_hours = float(s.get("api_reuse_hours", 12) or 0)
         self.budget_setting = int(s.get("api_daily_budget", 0) or 0)
+        self.per_min = None                                 # requests a minute, from the API's answer
+        reuse = s.get("api_reuse_hours", "auto")
+        # auto: free plan 12 hours (save the 100 a day), paid plan 1 hour (fresh odds on every run)
+        self.reuse_hours = (1.0 if self.paid else 12.0) if str(reuse).lower() == "auto" else float(reuse or 0)
+
+    @property
+    def paid(self) -> bool:
+        """A paid plan (1,000+ requests a day): known from the API's own answers in earlier runs."""
+        lim = self._usage().get("limit")
+        return bool(lim) and int(lim) >= 1000
 
     # ---- quota guard: one small file counts today's requests over all runs and all ApiFootball objects
     USAGE = API_CACHE / "_usage_today.json"
@@ -101,7 +110,8 @@ class ApiFootball:
                       "using saved answers so the account never goes over the limit")
             return stale()
         for attempt in range(2):
-            wait = self._last + 6.5 - time.time()          # free plan: max 10 requests a minute
+            gap = 60 / self.per_min * 1.15 if self.per_min else 6.5   # free plan: max 10 requests a minute
+            wait = self._last + gap - time.time()
             if wait > 0:
                 time.sleep(wait)
             try:
@@ -109,6 +119,10 @@ class ApiFootball:
                 self._last = time.time()
                 self.used += 1
                 self.remaining = r.headers.get("x-ratelimit-requests-remaining", self.remaining)
+                try:
+                    self.per_min = max(1, int(r.headers.get("X-RateLimit-Limit") or r.headers.get("x-ratelimit-limit")))
+                except (TypeError, ValueError):
+                    pass
                 u = self._usage()
                 u["used"] += 1
                 try:                                            # the API's own count wins (key used elsewhere too)
@@ -376,11 +390,17 @@ def _parse_more(bet_id: int, vals: dict, more: dict) -> None:
         more["ah"] = dict(vals)                        # every line, for the Underdog handicap tab
 
 
+PAID_ODDS_BUDGET = 500     # paid plan (7,500 a day): real odds for every match of the day, not only ~30
+
+
 def api_odds(api: ApiFootball, days: list[date], fixture_ids: list, per_match_budget: int = 30) -> dict:
     """Bet365 odds for the given fixture ids (most wanted first): 1X2, double chance, over/under 2.5, BTTS.
 
     Free plan: max 3 pages per date (30 matches), then one request per missing match.
+    Paid plan: every match, one request each (per_match_budget at least PAID_ODDS_BUDGET).
     """
+    if api.paid:
+        per_match_budget = max(per_match_budget, PAID_ODDS_BUDGET)
     out: dict = {}
     wanted = set(fixture_ids)
     for d in days:

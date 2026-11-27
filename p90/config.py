@@ -154,7 +154,7 @@ DEFAULTS = {
     "use_api_football": True,
     "api_odds_budget": 30,
     "api_daily_budget": 0,
-    "api_reuse_hours": 12,
+    "api_reuse_hours": "auto",
     "utc_offset": 1,
     "retrain_days": 7,
     "refresh_hours": 6,
