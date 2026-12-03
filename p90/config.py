@@ -114,6 +114,8 @@ DEFAULTS = {
     "bankroll": 10000,
     "kelly_fraction": 0.25,
     "max_stake_pct": 0.03,
+    "value_stake_pct": 0.01,
+    "value_bet_outcomes": ["D"],
     "acca_slips": 5,
     "acca_min_odds": 4.5,
     "acca_max_odds": 7.0,

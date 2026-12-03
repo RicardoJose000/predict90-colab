@@ -80,6 +80,11 @@ INTRO = {"My picks": [
     "Champions League, Europa League, Conference League, FA Cup, Carabao Cup, Copa del Rey, DFB Pokal, Coppa Italia, Coupe de France, Scottish Cup and League Cup, KNVB Beker, Taca de Portugal. Their own model, built on the clubs' league form: strength, form, level (a small club below our leagues), country strength in European matches, neutral finals. Bets settle after 90 minutes.",
     "Test on 2 seasons (2023/24 and 2024/25, each predicted only with the seasons before it, 2,134 matches): domestic cups, picks 65%+ right 78%, 75%+ 82%. European cups, 65%+ 69%, 75%+ 71%: so a European pick is never BANGER. When it says 70%, it happened about 70% of the time.",
     "Skipped: European matches with a club from a country we have no league for, and small clubs whose name looks like a league club's (no blind guesses). No value bets on cups: no old cup odds, so profit is not tested.",
+], "Main acca": [
+    "Careful: the weakest list on this page. Your tracker 14-30 Nov: only 2 of 38 main accas won. In the 9 season test it lost about 12% per slip (16% of slips won, about 6 odds). Kept only to compare: play My picks and Bangers instead.",
+], "Value bets": [
+    "Draws only now, the same small stake on every bet (1% of your bankroll). Your tracker 14-30 Nov: draws won 10 of 34 at about 3.9 odds (a small plus), home/away value bets only 3 of 11 with the biggest stakes, so they are hidden.",
+    "9 season test: draw value bets about break-even (-0.2% at average odds, +2.5% at Bet365), away value bets -6%. A draw wins only about 1 in 3, so expect long losing runs. Not a proven profit: small stakes only.",
 ], "Cup acca": [
     "Cup favourites to win only, every leg 70%+. In the test 70%+ cup picks were right 80% (domestic cups) and 75% (European cups). Accuracy is tested, profit is not: the free data has no old cup odds.",
 ]}
@@ -91,7 +96,7 @@ GROUPS = [
     ("All predictions", ["All predictions"]),
     ("Predictions", ["Bangers", "Strong", "Weak", "Cups", "Internationals", "Value bets"]),
     ("More bangers", ["Over 1.5 goals", "Shots over"]),
-    ("Accas", ["Main acca", "Strong acca", "Banger acca", "Other acca", "Cup acca", "International acca"]),
+    ("Accas", ["Strong acca", "Banger acca", "Cup acca", "International acca", "Other acca", "Main acca"]),
     ("Top by league", ["Top favourites", "Top goals", "Top BTTS", "Top corners"]),
     ("Goals", ["Over-Under 2.5", "BTTS", "Goal lines", "Team to score", "Underdog +1.5"]),
     ("Corners, cards, shots", ["Corners", "Cards", "Shots"]),

@@ -90,7 +90,7 @@ def entries_from(preds: pd.DataFrame, value: pd.DataFrame, sets, s: dict) -> lis
         out.append({"ID": f"V|{leg['date']}|{r['league']}|{r['home']}|{r['away']}|{v['bet']}", "Added": now,
                     "Match day": leg["date"], "Type": "Value bet",
                     "Bet": f"{r['home']} v {r['away']}: {names[v['bet']]}", "Odds": leg["odds"],
-                    "Model chance": leg["prob"], "Stake": float(v["stake"]) or 1.0, "Played": "",
+                    "Model chance": leg["prob"], "Stake": 1.0, "Played": "",
                     "Status": "pending", "Legs": json.dumps([leg])})
     for label, by_day in sets:
         for day, day_slips in by_day.items():

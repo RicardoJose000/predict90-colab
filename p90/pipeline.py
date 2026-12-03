@@ -354,6 +354,11 @@ def daily(force_retrain=False, verbose=True, write_excel=True) -> dict:
 
     # value bets need a model that knows the market: the national team and cup models have no old odds to learn from
     value = betting.value_bets(pred[pred["odds_h"].notna() & ~is_intl & ~is_cup], s, ("odds_h", "odds_d", "odds_a"))
+    # draws only by default: away value bets lost 6% per bet in the 9 season test, and in the real tracker the
+    # biggest Kelly stakes went on the short home/away prices. Same small stake on every value bet now.
+    value = value[value["bet"].isin(list(s.get("value_bet_outcomes", ["D"])))].copy()
+    if float(s.get("value_stake_pct", 0.01) or 0) > 0:
+        value["stake"] = round(float(s["bankroll"]) * float(s["value_stake_pct"]), 2)
     slips, strong_slips, banger_slips, other_slips, my_picks, intl_slips, cup_slips = {}, {}, {}, {}, {}, {}, {}
     competitive = pred[is_intl & ~pred["league"].isin(["INT_FRIENDLY", "INT_OTHER"]) & pred["odds_h"].notna()]
     cup_fav = pred[is_cup & pred["odds_h"].notna()]
@@ -539,7 +544,8 @@ NOTES = [
     "",
     "VALUE BETS",
     "A value bet is a result where our chance x the odds is at least 1 + the minimum edge (5% by default).",
-    "Edge % = how much better than fair the odds are, if our chance is right. Stake = quarter-Kelly stake on your bankroll (settings.json), max 3%.",
+    "Edge % = how much better than fair the odds are, if our chance is right. Stake = the same small stake on every value bet, 1% of your bankroll (value_stake_pct in settings.json).",
+    "Draws only (value_bet_outcomes in settings.json). 9 season test: draw value bets about break-even (-0.2% at average odds, +2.5% at Bet365), away value bets -6%. Not a proven profit: small stakes.",
     "",
     "MY PICKS",
     "My own recommendation, the most disciplined way to use the model. Each day, only when the model has them: 1 long acca around 5 odds (banger, or strong if there is no banger) and up to 2 safer accas around 2.3 odds (favourites 70%+). No match is used twice.",
