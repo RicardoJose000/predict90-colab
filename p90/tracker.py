@@ -168,6 +168,52 @@ def summary(track: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# the Results tab: how each list did, as if 1 unit was played on every bet (the Stake column is ignored,
+# so old Kelly-size value bets count the same as everything else)
+RESULT_ORDER = ["Picks acca", "1X2 acca", "Over 2.5 goals acca", "Over 8.5 corners acca", "Over 3.5 cards acca",
+                "Shots over acca", "Mixed acca", "Strong pick", "Value bet", "Cup acca", "International acca", "Strong acca",
+                "Banger acca", "Other acca", "Main acca"]
+RESULT_NAMES = {"Picks acca": "My picks: 1X2 accas", "1X2 acca": "Banger accas: 1X2",
+                "Over 2.5 goals acca": "Banger accas: Over 2.5", "Over 8.5 corners acca": "Banger accas: Over 8.5 corners",
+                "Over 3.5 cards acca": "Banger accas: Over 3.5 cards", "Shots over acca": "Banger accas: shots",
+                "Over 1.5 goals acca": "Banger accas: Over 1.5 (old)", "Cards over acca": "Banger accas: cards (old)",
+                "Corners over acca": "Banger accas: corners (old)", "Mixed acca": "Mixed acca",
+                "Strong pick": "Strong picks (singles)", "Value bet": "Value bets (draws)",
+                "Strong acca": "Accas tab: Strong acca", "Banger acca": "Accas tab: Banger acca",
+                "Other acca": "Accas tab: Other acca", "Main acca": "Accas tab: Main acca"}
+
+
+def results_table(track, today=None) -> pd.DataFrame:
+    cols = ["List", "This week", "Last week", "Won % (30 days)", "Profit 30 days (units)",
+            "Profit since start (units)", "Verdict"]
+    if track is None or len(track) == 0:
+        return pd.DataFrame(columns=cols)
+    d = track[track["Status"].isin(["won", "lost"])].copy()
+    d["T"] = d["Type"].astype(str).str.replace(r" \d+$", "", regex=True)
+    d = d[(d["T"] != "Value bet") | d["Bet"].astype(str).str.endswith(": Draw")]    # value bets are draws only now
+    d["day"] = pd.to_datetime(d["Match day"], errors="coerce")
+    d["won"] = d["Status"] == "won"
+    d["u"] = np.where(d["won"], pd.to_numeric(d["Odds"], errors="coerce").fillna(1.0) - 1, -1.0)
+    today = pd.Timestamp(today) if today is not None else pd.Timestamp.now(tz="UTC").tz_localize(None) + pd.Timedelta(hours=1)
+    today = today.normalize()
+    monday = today - pd.Timedelta(days=today.weekday())
+    month = d[d["day"] > today - pd.Timedelta(days=30)]
+    def won_of(g):
+        return f"{int(g['won'].sum())} of {len(g)} won" if len(g) else "-"
+    rows = []
+    kinds = [t for t in RESULT_ORDER if t in set(month["T"])] + sorted(set(month["T"]) - set(RESULT_ORDER))
+    for t in kinds:
+        g, m = d[d["T"] == t], month[month["T"] == t]
+        roi = m["u"].sum() / len(m)
+        verdict = ("too few yet" if len(m) < 5 else "HOT" if roi >= 0.05 else "COLD, skip for now" if roi <= -0.15 else "OK")
+        rows.append({"List": RESULT_NAMES.get(t, t),
+                     "This week": won_of(g[g["day"] >= monday]),
+                     "Last week": won_of(g[(g["day"] >= monday - pd.Timedelta(days=7)) & (g["day"] < monday)]),
+                     "Won % (30 days)": float(m["won"].mean()), "Profit 30 days (units)": round(float(m["u"].sum()), 2),
+                     "Profit since start (units)": round(float(g["u"].sum()), 2), "Verdict": verdict})
+    return pd.DataFrame(rows, columns=cols)
+
+
 def save(track: pd.DataFrame):
     track = track.sort_values(["Match day", "Type"], kind="mergesort")
     write_table(FILE, {"Bets": track, "Summary": summary(track)})

@@ -412,12 +412,12 @@ def daily(force_retrain=False, verbose=True, write_excel=True) -> dict:
            "market_accas": market_accas, "mixed_accas": mixed_accas, "cup_slips": cup_slips, "injuries": inj, "results": results,
            "settings": s, "info": info, "feat": feat}
     if write_excel:
-        path = export_excel(out)
-        out["excel"] = path
         sets = (("Main acca", slips), ("Strong acca", strong_slips), ("Banger acca", banger_slips), ("Other acca", other_slips),
                 ("Picks acca", my_picks), ("International acca", intl_slips), ("Cup acca", cup_slips), ("Mixed acca", mixed_accas),
                 *((f"{tab} acca", by_day) for tab, by_day in market_accas.items()))
         out["tracker"] = _update_tracker(tracker.entries_from(pred, value, sets, s), settle_with, s, verbose)
+        path = export_excel(out)          # after the tracker, so the Results tab has the newest results
+        out["excel"] = path
         log(f"\nSaved: {path.name} and {path.stem}.html in the output folder", verbose)
     log(f"Done in {time.time() - t0:.0f}s: {len(pred)} matches, "
         f"{int((pred['confidence'] == 'BANGER').sum())} bangers, {int((pred['confidence'] == 'STRONG').sum())} strong, "
@@ -504,7 +504,14 @@ def tables(out: dict) -> dict[str, pd.DataFrame]:
     extra = [t for t, m in bangers.markets(s).items() if m in bangers.MAIN and m != "win"] if s.get("my_picks_markets", True) else []
     mine = {d: list(out["my_picks"].get(d, [])) + [sl for t in extra for sl in by_market.get(t, {}).get(d, [])]
             for d in sorted(set(out["my_picks"]) | {d for t in extra for d in by_market.get(t, {})})}
+    tr = out.get("tracker")
+    if tr is None:
+        try:
+            tr = tracker.load()
+        except Exception:
+            tr = None
     sheets = {"My picks": slip_sheet({d: v for d, v in mine.items() if v}),
+              "Results": tracker.results_table(tr),
               **bangers.tables(pred, s, league_label, _league_type, betting.pick_name),
               underdog.TAB: underdog.table(pred, s, league_label, league_type),
               **insights.build(pred, out.get("results"), league_label, league_type),
