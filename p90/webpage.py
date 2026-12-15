@@ -80,7 +80,10 @@ INTRO = {"My picks": [
     "Champions League, Europa League, Conference League, FA Cup, Carabao Cup, Copa del Rey, DFB Pokal, Coppa Italia, Coupe de France, Scottish Cup and League Cup, KNVB Beker, Taca de Portugal. Their own model, built on the clubs' league form: strength, form, level (a small club below our leagues), country strength in European matches, neutral finals. Bets settle after 90 minutes.",
     "Test on 2 seasons (2023/24 and 2024/25, each predicted only with the seasons before it, 2,134 matches): domestic cups, picks 65%+ right 78%, 75%+ 82%. European cups, 65%+ 69%, 75%+ 71%: so a European pick is never BANGER. When it says 70%, it happened about 70% of the time.",
     "Skipped: European matches with a club from a country we have no league for, and small clubs whose name looks like a league club's (no blind guesses). No value bets on cups: no old cup odds, so profit is not tested.",
-], "Results": [
+], "Per match": [
+    "Every match this page gave you in the last 7 days, once per pick: the final score and WON or LOST. In = the lists it was in (My picks, Banger accas, Strong picks...). Newest first, pick a day above.",
+    "Corners, cards and shots picks show their numbers after the score (home-away). waiting = not played yet or the result is not in yet; it fills itself on the next run.",
+], "By list": [
     "How every list on this page really did, from your bet tracker (settled automatically from the real results). As if you played 1 unit on every slip or bet: a win pays odds - 1, a loss costs 1.",
     "This week = from Monday. Verdict on the last 30 days: HOT = in profit (+5% or more per bet), OK = about even, COLD = losing 15% or more per bet, skip it for now. Under 5 bets = too few to say.",
     "Past results do not promise the next week: use it to see which lists are hot and which to skip, and keep the same small stake.",
@@ -94,7 +97,7 @@ INTRO = {"My picks": [
 ]}
 GROUPS = [
     ("My picks", ["My picks"]),
-    ("Results", ["Results"]),
+    ("Results", ["Per match", "By list"]),
     ("Bangers", ["1X2", "Over 2.5 goals", "*corners", "*cards", "Underdog handicap", "Banger accas"]),     # *: Over 8.5 corners / Over 3.5 cards (bangers_lines)
     ("Insights", ["Insights", "1X2 70%+", "Over 2.5 70%+", "BTTS 70%+", "Over 1.5 85%+", "Corners 70%+", "Cards 70%+"]),
     ("Mixed acca", ["Mixed acca"]),

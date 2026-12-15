@@ -410,7 +410,7 @@ def daily(force_retrain=False, verbose=True, write_excel=True) -> dict:
     out = {"predictions": pred, "value": value, "slips": slips, "strong_slips": strong_slips,
            "banger_slips": banger_slips, "other_slips": other_slips, "my_picks": my_picks, "intl_slips": intl_slips,
            "market_accas": market_accas, "mixed_accas": mixed_accas, "cup_slips": cup_slips, "injuries": inj, "results": results,
-           "settings": s, "info": info, "feat": feat}
+           "settle_with": settle_with, "settings": s, "info": info, "feat": feat}
     if write_excel:
         sets = (("Main acca", slips), ("Strong acca", strong_slips), ("Banger acca", banger_slips), ("Other acca", other_slips),
                 ("Picks acca", my_picks), ("International acca", intl_slips), ("Cup acca", cup_slips), ("Mixed acca", mixed_accas),
@@ -511,7 +511,9 @@ def tables(out: dict) -> dict[str, pd.DataFrame]:
         except Exception:
             tr = None
     sheets = {"My picks": slip_sheet({d: v for d, v in mine.items() if v}),
-              "Results": tracker.results_table(tr),
+              "Per match": tracker.match_results(tr, out.get("settle_with", out.get("results")),
+                                                 int(s.get("results_days", 7)), label=league_label),
+              "By list": tracker.results_table(tr),
               **bangers.tables(pred, s, league_label, _league_type, betting.pick_name),
               underdog.TAB: underdog.table(pred, s, league_label, league_type),
               **insights.build(pred, out.get("results"), league_label, league_type),

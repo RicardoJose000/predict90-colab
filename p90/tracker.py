@@ -214,6 +214,68 @@ def results_table(track, today=None) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=cols)
 
 
+STAT_WORD = {"C": "corners", "K": "cards", "S": "shots"}
+
+
+def match_results(track, results, days: int = 7, today=None, label=None) -> pd.DataFrame:
+    """The Results > Per match tab: every match this page suggested in the last days, once per pick,
+    with the final score and WON / LOST, and the lists it was in."""
+    cols = ["Date", "Home", "Away", "League", "Pick", "Odds", "Our %", "Score", "Result", "In"]
+    if track is None or len(track) == 0:
+        return pd.DataFrame(columns=cols)
+    today = pd.Timestamp(today) if today is not None else pd.Timestamp.now(tz="UTC").tz_localize(None) + pd.Timedelta(hours=1)
+    today = today.normalize()
+    t = track.copy()
+    t["T"] = t["Type"].astype(str).str.replace(r" \d+$", "", regex=True)
+    t = t[(t["T"] != "Value bet") | t["Bet"].astype(str).str.endswith(": Draw")]
+    day = pd.to_datetime(t["Match day"], errors="coerce")
+    t = t[(day > today - pd.Timedelta(days=days)) & (day <= today)]
+    lookup = {}
+    if results is not None and len(results):
+        for r in results[results["date"] >= today - pd.Timedelta(days=days + 5)].itertuples():
+            get = lambda c: getattr(r, c, np.nan)
+            lookup[(r.league, r.home, r.away)] = (r.date, r.hg, r.ag, {
+                "hc": get("hc"), "ac": get("ac"), "hk": get("hy") + get("hr"), "ak": get("ay") + get("ar"),
+                "hs": get("hs"), "as_": get("as_")})
+    picks = {}
+    for row in t.itertuples():
+        try:
+            legs = json.loads(row.Legs)
+        except Exception:
+            continue
+        for l in legs:
+            k = (l["date"], l["league"], l["home"], l["away"], l["pick"])
+            p = picks.setdefault(k, {"odds": l.get("odds"), "prob": l.get("prob"), "in": []})
+            name = RESULT_NAMES.get(row.T, row.T)
+            if name not in p["in"]:
+                p["in"].append(name)
+    rows = []
+    for (date, league, home, away, pick), p in picks.items():
+        hit = lookup.get((league, home, away))
+        if hit is not None and abs((hit[0] - pd.Timestamp(date)).days) > 4:
+            hit = None
+        score, result = "", "waiting"
+        if hit is not None:
+            score = f"{int(hit[1])}-{int(hit[2])}" if hit[1] == hit[1] and hit[2] == hit[2] else ""
+            won = leg_won(pick, hit[1], hit[2], hit[3])
+            if ":" in pick or pick in ("CH", "CA"):
+                st = hit[3]
+                kind = "C" if pick in ("CH", "CA") else pick[0]
+                hx, ax = {"C": ("hc", "ac"), "K": ("hk", "ak"), "S": ("hs", "as_")}[kind]
+                if st.get(hx) == st.get(hx) and st.get(ax) == st.get(ax):
+                    score += f", {STAT_WORD[kind]} {int(st[hx])}-{int(st[ax])}"
+            result = "WON" if won else "LOST" if won is not None else "no stats"
+        elif pd.Timestamp(date) < today - pd.Timedelta(days=1):
+            result = "no result yet"
+        rows.append({"Date": pd.Timestamp(date).strftime("%a %d %b"), "_d": date, "Home": home, "Away": away,
+                     "League": label(league) if label else league, "Pick": pick_name(pick), "Odds": p["odds"],
+                     "Our %": p["prob"], "Score": score, "Result": result, "In": ", ".join(p["in"])})
+    if not rows:
+        return pd.DataFrame(columns=cols)
+    out = pd.DataFrame(rows).sort_values(["_d", "Home"], ascending=[False, True], kind="mergesort")
+    return out[cols].reset_index(drop=True)
+
+
 def save(track: pd.DataFrame):
     track = track.sort_values(["Match day", "Type"], kind="mergesort")
     write_table(FILE, {"Bets": track, "Summary": summary(track)})
